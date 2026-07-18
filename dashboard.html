@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Smart Parking — 3D Dashboard</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap');
+
+  :root {
+    --green:  #00ff88;
+    --red:    #ff2244;
+    --cyan:   #00d4ff;
+    --amber:  #ffaa00;
+    --dark:   #050810;
+    --card:   #0a0f1e;
+    --border: rgba(0,212,255,0.15);
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: var(--dark);
+    color: #fff;
+    font-family: 'Share Tech Mono', monospace;
+    overflow-x: hidden;
+    min-height: 100vh;
+  }
+
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px);
+    pointer-events: none; z-index: 999;
+  }
+
+  body::after {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none; z-index: 0;
+  }
+
+  header {
+    position: relative; z-index: 10;
+    text-align: center;
+    padding: 36px 20px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .logo {
+    font-family: 'Orbitron', sans-serif;
+    font-size: clamp(22px, 4vw, 42px);
+    font-weight: 900;
+    letter-spacing: 8px;
+    background: linear-gradient(90deg, var(--cyan), var(--green));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-transform: uppercase;
+    animation: flicker 6s infinite;
+  }
+
+  @keyframes flicker {
+    0%,95%,100% { opacity:1; }
+    96% { opacity:0.7; } 97% { opacity:1; } 98% { opacity:0.5; } 99% { opacity:1; }
+  }
+
+  .tagline {
+    font-size: 11px;
+    color: rgba(0,212,255,0.5);
+    letter-spacing: 4px;
+    margin-top: 6px;
+    text-transform: uppercase;
+  }
+
+  .conn-dot {
+    display: inline-block;
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--green);
+    margin-right: 6px;
+    animation: blink 1.2s infinite;
+    vertical-align: middle;
+  }
+
+  @keyframes blink {
+    0%,100% { opacity:1; box-shadow: 0 0 6px var(--green); }
+    50% { opacity:0.3; box-shadow: none; }
+  }
+
+  #connLabel { font-size:10px; color:rgba(0,255,136,0.7); letter-spacing:2px; vertical-align:middle; }
+
+  .summary {
+    position: relative; z-index: 10;
+    display: flex;
+    justify-content: center;
+    gap: 16px;
+    padding: 28px 20px 0;
+    flex-wrap: wrap;
+  }
+
+  .s-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 18px 28px;
+    text-align: center;
+    min-width: 110px;
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.2s;
+  }
+
+  .s-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+  }
+
+  .s-card.total::before  { background: var(--cyan); }
+  .s-card.free::before   { background: var(--green); }
+  .s-card.occ::before    { background: var(--red); }
+  .s-card.avg::before    { background: var(--amber); }
+  .s-card:hover { transform: translateY(-3px); }
+
+  .s-num {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1;
+    margin-bottom: 6px;
+  }
+
+  .s-card.total .s-num { color: var(--cyan); }
+  .s-card.free  .s-num { color: var(--green); }
+  .s-card.occ   .s-num { color: var(--red); }
+  .s-card.avg   .s-num { color: var(--amber); font-size: 20px; padding-top: 10px; }
+  .s-lbl { font-size:10px; letter-spacing:3px; color:rgba(255,255,255,0.35); text-transform:uppercase; }
+
+  #canvas3d {
+    position: relative; z-index: 10;
+    width: 100%; height: 420px;
+    margin-top: 24px;
+    cursor: grab;
+  }
+  #canvas3d:active { cursor: grabbing; }
+
+  .slot-section {
+    position: relative; z-index: 10;
+    max-width: 980px;
+    margin: 28px auto 0;
+    padding: 0 20px 20px;
+  }
+
+  .section-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 11px;
+    letter-spacing: 4px;
+    color: rgba(0,212,255,0.5);
+    text-transform: uppercase;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 10px;
+  }
+
+  .slots-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    gap: 14px;
+  }
+
+  .slot-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 14px 12px 12px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.3s, border-color 0.4s, box-shadow 0.4s;
+  }
+
+  .slot-card::after {
+    content: '';
+    position: absolute; inset: 0;
+    opacity: 0;
+    transition: opacity 0.35s;
+    pointer-events: none;
+  }
+
+  .slot-card.free { border-color: rgba(0,255,136,0.25); }
+  .slot-card.free::after {
+    background: radial-gradient(ellipse at center, rgba(0,255,136,0.06) 0%, transparent 70%);
+    opacity: 1;
+  }
+
+  .slot-card.occupied { border-color: rgba(255,34,68,0.3); }
+  .slot-card.occupied::after {
+    background: radial-gradient(ellipse at center, rgba(255,34,68,0.07) 0%, transparent 70%);
+    opacity: 1;
+  }
+
+  .slot-card.warn-medium { border-color: rgba(255,170,0,0.55) !important; }
+  .slot-card.warn-medium::after {
+    background: radial-gradient(ellipse at center, rgba(255,170,0,0.08) 0%, transparent 70%) !important;
+    opacity: 1 !important;
+  }
+
+  .slot-card.warn-long {
+    border-color: rgba(255,34,68,0.75) !important;
+    animation: warnPulse 1.5s infinite;
+  }
+
+  @keyframes warnPulse {
+    0%,100% { box-shadow: 0 0 0 0 rgba(255,34,68,0); }
+    50% { box-shadow: 0 0 16px 4px rgba(255,34,68,0.2); }
+  }
+
+  .slot-card:hover { transform: translateY(-2px) scale(1.02); }
+
+  .slot-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    position: absolute; top:10px; right:10px;
+    animation: blink 1.5s infinite;
+  }
+  .free     .slot-dot { background: var(--green); }
+  .occupied .slot-dot { background: var(--red); animation-duration:0.6s; }
+
+  .slot-num {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 28px; font-weight: 700;
+    margin: 4px 0 4px;
+  }
+  .free     .slot-num { color: var(--green); }
+  .occupied .slot-num { color: var(--red); }
+
+  .slot-icon { font-size: 20px; margin-bottom: 2px; }
+
+  .slot-status {
+    font-size: 9px; letter-spacing: 3px;
+    text-transform: uppercase; margin-bottom: 6px;
+  }
+  .free     .slot-status { color: rgba(0,255,136,0.7); }
+  .occupied .slot-status { color: rgba(255,34,68,0.8); }
+
+  /* ── Individual duration block ── */
+  .dur-box {
+    margin-top: 7px;
+    border-top: 1px solid rgba(255,255,255,0.07);
+    padding-top: 8px;
+  }
+
+  .dur-timer {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 17px; font-weight: 700;
+    letter-spacing: 2px;
+    transition: color 0.5s;
+    line-height: 1.2;
+  }
+  .dur-timer.short  { color: var(--green); }
+  .dur-timer.medium { color: var(--amber); }
+  .dur-timer.long   { color: var(--red); animation: blink 0.8s infinite; }
+
+  .dur-label {
+    font-size: 8px; letter-spacing: 2px;
+    text-transform: uppercase; margin-top: 3px;
+    opacity: 0.6;
+  }
+  .dur-label.short  { color: var(--green); }
+  .dur-label.medium { color: var(--amber); }
+  .dur-label.long   { color: var(--red); }
+
+  .dur-since {
+    font-size: 9px; color: rgba(255,255,255,0.2);
+    margin-top: 4px; letter-spacing: 1px;
+  }
+
+  .dur-bar-track {
+    width: 100%; height: 3px;
+    background: rgba(255,255,255,0.07);
+    border-radius: 2px;
+    margin-top: 8px;
+    overflow: hidden;
+  }
+
+  .dur-bar-fill {
+    height: 100%; border-radius: 2px;
+    transition: width 1s linear, background 0.5s;
+  }
+  .dur-bar-fill.short  { background: var(--green); }
+  .dur-bar-fill.medium { background: var(--amber); }
+  .dur-bar-fill.long   { background: var(--red); }
+
+  .slot-label { font-size: 10px; color: rgba(255,255,255,0.3); margin-top: 4px; }
+  .slot-score { font-size: 9px;  color: rgba(255,255,255,0.18); margin-top: 1px; }
+
+  /* ── Duration log table ── */
+  .log-section {
+    position: relative; z-index: 10;
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 0 20px 40px;
+  }
+
+  .log-table { width:100%; border-collapse:collapse; font-size:11px; }
+
+  .log-table th {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 9px; letter-spacing: 2px;
+    color: rgba(0,212,255,0.5);
+    text-align: left; padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    text-transform: uppercase;
+  }
+
+  .log-table td {
+    padding: 9px 12px;
+    border-bottom: 1px solid rgba(0,212,255,0.05);
+    color: rgba(255,255,255,0.55);
+    vertical-align: middle;
+  }
+
+  .log-table tr:hover td { background: rgba(0,212,255,0.03); }
+
+  .slot-id-col {
+    font-family: 'Orbitron', sans-serif;
+    color: var(--cyan); font-size: 14px;
+  }
+
+  .td-dur {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 13px; font-weight: 700;
+    letter-spacing: 1px;
+    transition: color 0.5s;
+  }
+  .td-dur.short  { color: var(--green); }
+  .td-dur.medium { color: var(--amber); }
+  .td-dur.long   { color: var(--red); }
+
+  .status-pill {
+    display: inline-block;
+    padding: 2px 8px; border-radius: 3px;
+    font-size: 9px; letter-spacing: 2px; text-transform: uppercase;
+  }
+  .pill-occ  { background:rgba(255,34,68,0.12);  color:rgba(255,34,68,0.9);  border:1px solid rgba(255,34,68,0.25); }
+  .pill-free { background:rgba(0,255,136,0.08); color:rgba(0,255,136,0.9); border:1px solid rgba(0,255,136,0.2); }
+
+  .no-slots {
+    text-align:center; color:rgba(255,255,255,0.2);
+    font-size:13px; padding:40px 0; letter-spacing:2px; grid-column:1/-1;
+  }
+
+  #lastUpdated {
+    text-align:center; color:rgba(255,255,255,0.15);
+    font-size:10px; letter-spacing:2px; margin-top:20px;
+  }
+
+  .corner-deco { position:fixed; width:60px; height:60px; z-index:5; pointer-events:none; }
+  .corner-deco.tl { top:0;    left:0;  border-top:2px solid var(--cyan); border-left:2px solid var(--cyan); }
+  .corner-deco.tr { top:0;    right:0; border-top:2px solid var(--cyan); border-right:2px solid var(--cyan); }
+  .corner-deco.bl { bottom:0; left:0;  border-bottom:2px solid var(--cyan); border-left:2px solid var(--cyan); }
+  .corner-deco.br { bottom:0; right:0; border-bottom:2px solid var(--cyan); border-right:2px solid var(--cyan); }
+</style>
+</head>
+<body>
+
+<div class="corner-deco tl"></div>
+<div class="corner-deco tr"></div>
+<div class="corner-deco bl"></div>
+<div class="corner-deco br"></div>
+
+<header>
+  <div class="logo">&#x1F17F; Smart Parking</div>
+  <div class="tagline">Real-Time Slot Intelligence System</div>
+  <div style="margin-top:10px">
+    <span class="conn-dot" id="connDot"></span>
+    <span id="connLabel">CONNECTING...</span>
+  </div>
+</header>
+
+<div class="summary">
+  <div class="s-card total"><div class="s-num" id="total">0</div><div class="s-lbl">Total</div></div>
+  <div class="s-card free" ><div class="s-num" id="free">0</div><div class="s-lbl">Free</div></div>
+  <div class="s-card occ"  ><div class="s-num" id="occupied">0</div><div class="s-lbl">Occupied</div></div>
+  <div class="s-card avg"  ><div class="s-num" id="avgDur">--</div><div class="s-lbl">Avg Duration</div></div>
+  <div class="s-card avg"  ><div class="s-num" id="maxDur">--</div><div class="s-lbl">Longest Stay</div></div>
+</div>
+
+<canvas id="canvas3d"></canvas>
+
+<div class="slot-section">
+  <div class="section-title">&#x25B8; Slot Status Matrix</div>
+  <div class="slots-grid" id="slotsGrid">
+    <p class="no-slots">AWAITING DATA STREAM...</p>
+  </div>
+  <p id="lastUpdated">LAST SYNC: --</p>
+</div>
+
+<div class="log-section">
+  <div class="section-title">&#x25B8; Individual Duration Log</div>
+  <table class="log-table">
+    <thead>
+      <tr>
+        <th>Slot</th>
+        <th>Status</th>
+        <th>Occupied Since</th>
+        <th>Live Duration</th>
+        <th>Alert</th>
+      </tr>
+    </thead>
+    <tbody id="durTableBody">
+      <tr><td colspan="5" style="text-align:center;color:rgba(255,255,255,0.2);padding:24px;">No data yet...</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script>
+// ══════════════════════════════════════════════════════════════
+//  INDIVIDUAL SLOT DURATION ENGINE
+//  Each occupied slot gets its OWN setInterval ticker.
+//  The ticker updates only that slot's DOM elements every second.
+//  Firebase re-renders do NOT reset running timers.
+// ══════════════════════════════════════════════════════════════
+
+const occupiedSince = {};   // key → Date.now() timestamp
+const slotTimers    = {};   // key → setInterval handle
+
+const THRESH_MEDIUM = 15 * 60 * 1000;   // 15 min → amber
+const THRESH_LONG   = 60 * 60 * 1000;   // 60 min → red (overtime)
+const MAX_BAR_MS    = 90 * 60 * 1000;   // 90 min = full bar
+
+// Format milliseconds → "1h 02m 05s" / "14m 33s" / "47s"
+function fmtDur(ms) {
+  if (!ms || ms < 0) return '0s';
+  const tot = Math.floor(ms / 1000);
+  const h = Math.floor(tot / 3600);
+  const m = Math.floor((tot % 3600) / 60);
+  const s = tot % 60;
+  if (h > 0) return `${h}h ${String(m).padStart(2,'0')}m ${String(s).padStart(2,'0')}s`;
+  if (m > 0) return `${m}m ${String(s).padStart(2,'0')}s`;
+  return `${s}s`;
+}
+
+function durClass(ms) {
+  if (ms >= THRESH_LONG)   return 'long';
+  if (ms >= THRESH_MEDIUM) return 'medium';
+  return 'short';
+}
+
+function durAlert(ms) {
+  if (ms >= THRESH_LONG)   return { icon:'⚠', text:'OVERTIME',  color:'rgba(255,34,68,0.9)' };
+  if (ms >= THRESH_MEDIUM) return { icon:'◉', text:'LONG STAY', color:'rgba(255,170,0,0.9)' };
+  return                          { icon:'✓', text:'NORMAL',    color:'rgba(0,255,136,0.7)' };
+}
+
+function barPct(ms) {
+  return Math.min((ms / MAX_BAR_MS) * 100, 100).toFixed(1);
+}
+
+function fmtTime(ts) {
+  if (!ts) return '--';
+  return new Date(ts).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+}
+
+// ── Start an independent 1-second ticker for ONE slot ─────────
+function startSlotTimer(key) {
+  if (slotTimers[key]) return;            // already ticking
+
+  slotTimers[key] = setInterval(() => {
+    if (!occupiedSince[key]) { stopSlotTimer(key); return; }
+
+    const ms  = Date.now() - occupiedSince[key];
+    const cls = durClass(ms);
+    const dur = fmtDur(ms);
+    const pct = barPct(ms);
+    const alt = durAlert(ms);
+
+    // Card timer
+    const timerEl = document.getElementById(`timer-${key}`);
+    const labelEl = document.getElementById(`tlabel-${key}`);
+    const barEl   = document.getElementById(`bar-${key}`);
+    const cardEl  = document.getElementById(`card-${key}`);
+
+    if (timerEl) { timerEl.textContent = dur; timerEl.className = `dur-timer ${cls}`; }
+    if (labelEl) { labelEl.textContent = alt.text; labelEl.className = `dur-label ${cls}`; }
+    if (barEl)   { barEl.style.width = pct + '%'; barEl.className = `dur-bar-fill ${cls}`; }
+    if (cardEl)  {
+      cardEl.className = `slot-card occupied ${cls==='long'?'warn-long':cls==='medium'?'warn-medium':''}`;
+    }
+
+    // Table row
+    const tdDur   = document.getElementById(`tddur-${key}`);
+    const tdAlert = document.getElementById(`tdalert-${key}`);
+    if (tdDur)   { tdDur.textContent = dur; tdDur.className = `td-dur ${cls}`; }
+    if (tdAlert) { tdAlert.textContent = `${alt.icon} ${alt.text}`; tdAlert.style.color = alt.color; }
+
+    // 3D bar
+    const idx = parseInt(key.replace('slot','')) - 1;
+    if (slotMeshes[idx]) update3DBar(idx, ms);
+
+    // Summary avg/max
+    updateSummaryStats();
+  }, 1000);
+}
+
+function stopSlotTimer(key) {
+  if (slotTimers[key]) { clearInterval(slotTimers[key]); delete slotTimers[key]; }
+}
+
+function updateSummaryStats() {
+  const now  = Date.now();
+  const vals = Object.keys(occupiedSince).map(k => now - occupiedSince[k]);
+  if (!vals.length) {
+    document.getElementById('avgDur').textContent = '--';
+    document.getElementById('maxDur').textContent = '--';
+    return;
+  }
+  const avg = vals.reduce((a,b)=>a+b,0) / vals.length;
+  document.getElementById('avgDur').textContent = fmtDur(avg);
+  document.getElementById('maxDur').textContent = fmtDur(Math.max(...vals));
+}
+
+// ══════════════════════════════════════════════════════════════
+//  THREE.JS 3D SCENE
+// ══════════════════════════════════════════════════════════════
+const canvas   = document.getElementById('canvas3d');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.shadowMap.enabled = true;
+
+const scene  = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, canvas.clientWidth/420, 0.1, 1000);
+camera.position.set(0, 14, 18);
+camera.lookAt(0, 0, 0);
+
+function resizeRenderer() {
+  const w=canvas.clientWidth, h=420;
+  renderer.setSize(w,h,false);
+  camera.aspect=w/h; camera.updateProjectionMatrix();
+}
+resizeRenderer();
+window.addEventListener('resize', resizeRenderer);
+
+scene.add(new THREE.AmbientLight(0x112244, 1.2));
+const dir=new THREE.DirectionalLight(0x00d4ff, 0.8);
+dir.position.set(5,10,5); dir.castShadow=true; scene.add(dir);
+const pl1=new THREE.PointLight(0x00ff88,0.6,30); pl1.position.set(-5,3,0); scene.add(pl1);
+const pl2=new THREE.PointLight(0xff2244,0.6,30); pl2.position.set(5,3,0);  scene.add(pl2);
+
+const gnd=new THREE.Mesh(
+  new THREE.PlaneGeometry(28,20),
+  new THREE.MeshStandardMaterial({color:0x0a0f1e,roughness:0.9,metalness:0.1})
+);
+gnd.rotation.x=-Math.PI/2; gnd.receiveShadow=true; scene.add(gnd);
+const gh=new THREE.GridHelper(28,14,0x00d4ff,0x0d1a2e); gh.position.y=0.01; scene.add(gh);
+
+const slotMeshes=[];
+
+function buildSlot(index, cols) {
+  const col=index%cols, row=Math.floor(index/cols);
+  const x=(col-(cols-1)/2)*5, z=(row-1)*5;
+  const g=new THREE.Group(); g.position.set(x,0,z);
+
+  const floorMat=new THREE.MeshStandardMaterial({color:0x0d1525,roughness:0.8});
+  const fl=new THREE.Mesh(new THREE.PlaneGeometry(4.2,4.2),floorMat);
+  fl.rotation.x=-Math.PI/2; fl.position.y=0.02; fl.receiveShadow=true; g.add(fl);
+
+  g.add(Object.assign(
+    new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(4.3,0.05,4.3)),
+      new THREE.LineBasicMaterial({color:0x00d4ff})
+    ), {position:{x:0,y:0.025,z:0}}
+  ));
+
+  const lightMat=new THREE.MeshStandardMaterial({color:0x00ff88,emissive:0x00ff88,emissiveIntensity:1});
+  const lb=new THREE.Mesh(new THREE.BoxGeometry(0.4,0.4,0.4),lightMat);
+  lb.position.set(1.6,0.25,-1.6); g.add(lb);
+
+  const carMat=new THREE.MeshStandardMaterial({color:0x334466,roughness:0.4,metalness:0.6});
+  const car=new THREE.Mesh(new THREE.BoxGeometry(1.8,0.6,3.2),carMat);
+  car.position.y=0.35; car.castShadow=true; car.visible=false; g.add(car);
+
+  const roofMat=new THREE.MeshStandardMaterial({color:0x223355,roughness:0.4,metalness:0.5});
+  const roof=new THREE.Mesh(new THREE.BoxGeometry(1.4,0.45,2.0),roofMat);
+  roof.position.set(0,0.78,-0.2); roof.castShadow=true; roof.visible=false; g.add(roof);
+
+  // Duration progress bar on the floor
+  const barMat=new THREE.MeshStandardMaterial({color:0x00ff88,emissive:0x00ff88,emissiveIntensity:0.7});
+  const durBar=new THREE.Mesh(new THREE.BoxGeometry(1,0.08,0.25),barMat);
+  durBar.position.set(-1.9,0.07,-1.9); durBar.visible=false; g.add(durBar);
+
+  const sl=new THREE.PointLight(0x00ff88,0.5,6); sl.position.set(1.6,1.5,-1.6); g.add(sl);
+  scene.add(g);
+  return { group:g, lightMat, car, roof, slotLight:sl, floorMat, durBar, barMat, occupied:false };
+}
+
+function buildAllSlots(n) {
+  slotMeshes.forEach(s=>scene.remove(s.group));
+  slotMeshes.length=0;
+  const cols=Math.ceil(Math.sqrt(n));
+  for(let i=0;i<n;i++) slotMeshes.push(buildSlot(i,cols));
+}
+buildAllSlots(6);
+
+function update3DBar(index, ms) {
+  const s=slotMeshes[index]; if(!s) return;
+  const pct=Math.max((ms/MAX_BAR_MS),0.02);
+  const maxW=3.6;
+  const w=pct*maxW;
+  s.durBar.scale.x=w; s.durBar.position.x=-1.9+(w/2); s.durBar.visible=true;
+  const col=durClass(ms)==='long'?0xff2244:durClass(ms)==='medium'?0xffaa00:0x00ff88;
+  s.barMat.color.setHex(col); s.barMat.emissive.setHex(col);
+}
+
+function updateSlot3D(index, occupied, ms) {
+  const s=slotMeshes[index]; if(!s) return;
+  s.occupied=occupied;
+  const col=occupied
+    ? (durClass(ms||0)==='medium'?0xffaa00:0xff2244)
+    : 0x00ff88;
+  s.lightMat.color.setHex(col); s.lightMat.emissive.setHex(col);
+  s.slotLight.color.setHex(col);
+  s.car.visible=occupied; s.roof.visible=occupied;
+  s.floorMat.color.setHex(occupied?0x1a0810:0x0d1525);
+  if(!occupied) s.durBar.visible=false;
+}
+
+// Orbit controls
+let isDragging=false, lx=0, ly=0, rotY=0, rotX=0.3;
+canvas.addEventListener('mousedown',  e=>{isDragging=true;lx=e.clientX;ly=e.clientY;});
+canvas.addEventListener('touchstart', e=>{isDragging=true;lx=e.touches[0].clientX;ly=e.touches[0].clientY;});
+window.addEventListener('mouseup',   ()=>isDragging=false);
+window.addEventListener('touchend',  ()=>isDragging=false);
+window.addEventListener('mousemove', e=>{
+  if(!isDragging)return;
+  rotY+=(e.clientX-lx)*0.008; rotX+=(e.clientY-ly)*0.005;
+  rotX=Math.max(-0.1,Math.min(1.0,rotX)); lx=e.clientX; ly=e.clientY;
+});
+window.addEventListener('touchmove', e=>{
+  if(!isDragging)return;
+  rotY+=(e.touches[0].clientX-lx)*0.008; rotX+=(e.touches[0].clientY-ly)*0.005;
+  rotX=Math.max(-0.1,Math.min(1.0,rotX)); lx=e.touches[0].clientX; ly=e.touches[0].clientY;
+});
+
+const clock=new THREE.Clock();
+(function animate(){
+  requestAnimationFrame(animate);
+  const t=clock.getElapsedTime();
+  if(!isDragging) rotY+=0.003;
+  const r=20;
+  camera.position.x=Math.sin(rotY)*Math.cos(rotX)*r;
+  camera.position.y=Math.sin(rotX)*r+2;
+  camera.position.z=Math.cos(rotY)*Math.cos(rotX)*r;
+  camera.lookAt(0,1,0);
+  slotMeshes.forEach((s,i)=>{
+    const spd=s.occupied?3:1.5, base=s.occupied?0.7:0.6, amp=s.occupied?0.3:0.2;
+    s.lightMat.emissiveIntensity=base+amp*Math.sin(t*spd+i);
+    s.slotLight.intensity=(s.occupied?0.4:0.3)+(s.occupied?0.3:0.1)*Math.sin(t*spd+i);
+  });
+  renderer.render(scene,camera);
+})();
+</script>
+
+<!-- Firebase -->
+<script type="module">
+  import { initializeApp }
+    from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import { getDatabase, ref, onValue }
+    from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+  const firebaseConfig = {
+    apiKey:            "AIzaSyDrNfrpNhsrd5d-8jqTqzxcr1qZUK3pT-w",
+    authDomain:        "smartparking-e37ea.firebaseapp.com",
+    databaseURL:       "https://smartparking-e37ea-default-rtdb.firebaseio.com",
+    projectId:         "smartparking-e37ea",
+    storageBucket:     "smartparking-e37ea.firebasestorage.app",
+    messagingSenderId: "947883432933",
+    appId:             "1:947883432933:web:0d939e9665188fdbc66d0c"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db  = getDatabase(app);
+
+  onValue(ref(db, '.info/connected'), snap => {
+    const ok=snap.val();
+    document.getElementById('connDot').style.background = ok?'#00ff88':'#ff2244';
+    document.getElementById('connLabel').textContent    = ok?'LIVE FEED ACTIVE':'SIGNAL LOST';
+    document.getElementById('connLabel').style.color    = ok?'rgba(0,255,136,0.8)':'rgba(255,34,68,0.8)';
+  });
+
+  onValue(ref(db, 'SmartParking'), snapshot => {
+    const data  = snapshot.val();
+    const grid  = document.getElementById('slotsGrid');
+    const tbody = document.getElementById('durTableBody');
+
+    if (!data || !data.slots) {
+      grid.innerHTML  = '<p class="no-slots">AWAITING DATA STREAM...</p>';
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:rgba(255,255,255,0.2);padding:24px;">No data yet...</td></tr>';
+      ['total','free','occupied'].forEach(id=>document.getElementById(id).textContent='0');
+      return;
+    }
+
+    const slotsData     = data.slots;
+    const summary       = data.summary || {};
+    const expectedTotal = summary.total ?? Object.keys(slotsData).length;
+    const now           = Date.now();
+
+    if (expectedTotal !== window._last3DCount) {
+      window._last3DCount = expectedTotal;
+      buildAllSlots(expectedTotal);
+    }
+
+    const activeKeys=new Set();
+    const gridHTML=[], tbodyHTML=[];
+    let total=0, free=0, occupied=0;
+
+    for (let i=1; i<=expectedTotal; i++) {
+      const key = `slot${i}`;
+      const val = slotsData[key];
+      if (!val) continue;
+
+      total++;
+      const isOcc  = val.status?.toLowerCase() === 'occupied';
+      const label  = val.label      || '';
+      const score  = val.diff_score || '';
+      const slotNo = val.slot_id    || i;
+
+      if (isOcc) {
+        occupied++;
+        activeKeys.add(key);
+
+        // Set start timestamp ONCE — never overwrite a running timer
+        if (!occupiedSince[key]) {
+          occupiedSince[key] = val.occupied_since
+            ? new Date(val.occupied_since).getTime()
+            : now;
+          startSlotTimer(key);    // ← each slot gets its OWN ticker
+        }
+      } else {
+        free++;
+        if (occupiedSince[key]) {
+          stopSlotTimer(key);
+          delete occupiedSince[key];
+        }
+      }
+
+      const ms  = isOcc && occupiedSince[key] ? now - occupiedSince[key] : 0;
+      const cls = isOcc ? durClass(ms) : '';
+      const alt = isOcc ? durAlert(ms) : null;
+      const pct = isOcc ? barPct(ms) : '0';
+      const wc  = isOcc ? (cls==='long'?'warn-long':cls==='medium'?'warn-medium':'') : '';
+
+      updateSlot3D(i-1, isOcc, ms);
+      if (isOcc) update3DBar(i-1, ms);
+
+      // ── Slot card HTML ──────────────────────────────────────
+      gridHTML.push(`
+        <div class="slot-card ${isOcc?'occupied':' free'} ${wc}" id="card-${key}">
+          <div class="slot-dot"></div>
+          <div class="slot-icon">${isOcc?'🚗':'✅'}</div>
+          <div class="slot-num">${String(slotNo).padStart(2,'0')}</div>
+          <div class="slot-status">${isOcc?'Occupied':'Free'}</div>
+          ${label?`<div class="slot-label">${label}</div>`:''}
+          ${score!==''?`<div class="slot-score">diff: ${score}</div>`:''}
+          ${isOcc ? `
+            <div class="dur-box">
+              <div class="dur-timer ${cls}" id="timer-${key}">${fmtDur(ms)}</div>
+              <div class="dur-label ${cls}" id="tlabel-${key}">${alt.text}</div>
+              <div class="dur-since">since ${fmtTime(occupiedSince[key])}</div>
+              <div class="dur-bar-track">
+                <div class="dur-bar-fill ${cls}" id="bar-${key}" style="width:${pct}%"></div>
+              </div>
+            </div>
+          ` : `<div style="margin-top:8px;font-size:9px;color:rgba(0,255,136,0.3);letter-spacing:1px;">AVAILABLE</div>`}
+        </div>`);
+
+      // ── Table row ───────────────────────────────────────────
+      tbodyHTML.push(`
+        <tr>
+          <td class="slot-id-col">${String(slotNo).padStart(2,'0')}</td>
+          <td><span class="status-pill ${isOcc?'pill-occ':'pill-free'}">${isOcc?'OCCUPIED':'FREE'}</span></td>
+          <td>${isOcc?fmtTime(occupiedSince[key]):'—'}</td>
+          <td class="td-dur ${isOcc?cls:''}" id="tddur-${key}">${isOcc?fmtDur(ms):'—'}</td>
+          <td id="tdalert-${key}" style="font-size:10px;letter-spacing:1px;color:${isOcc?alt.color:'rgba(255,255,255,0.2)'}">
+            ${isOcc?`${alt.icon} ${alt.text}`:'—'}
+          </td>
+        </tr>`);
+    }
+
+    // Kill timers for any slots removed from Firebase
+    Object.keys(occupiedSince).forEach(k => {
+      if (!activeKeys.has(k)) { stopSlotTimer(k); delete occupiedSince[k]; }
+    });
+
+    grid.innerHTML  = gridHTML.join('')  || '<p class="no-slots">NO SLOTS FOUND</p>';
+    tbody.innerHTML = tbodyHTML.join('') || '<tr><td colspan="5" style="text-align:center;color:rgba(255,255,255,0.2);padding:24px;">No data</td></tr>';
+
+    document.getElementById('total').textContent    = summary.total    ?? total;
+    document.getElementById('free').textContent     = summary.free     ?? free;
+    document.getElementById('occupied').textContent = summary.occupied ?? occupied;
+    document.getElementById('lastUpdated').textContent = 'LAST SYNC: ' + new Date().toLocaleTimeString();
+    updateSummaryStats();
+  });
+</script>
+</body>
+</html>
